@@ -327,6 +327,401 @@ function AdminLogin({ onLogin, onClose }) {
   );
 }
 
+
+const PRIVATE_AD_FIELDS = [
+  'private_memo',
+  'real_unit',
+  'entrance_password',
+  'key_location',
+  'owner_name',
+  'owner_phone',
+  'client_info',
+  'request_method',
+  'staff_memo',
+  'internal_tags'
+];
+
+function cleanAdValue(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function getPublicAdListing(listing = {}) {
+  const publicListing = {};
+  Object.entries(listing || {}).forEach(([key, value]) => {
+    if (PRIVATE_AD_FIELDS.includes(key)) return;
+    publicListing[key] = value;
+  });
+  return publicListing;
+}
+
+function getListingPhotos(listing = {}) {
+  const raw = listing.photoUrls || listing.photos || listing.photoUrl || '';
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  return String(raw || '')
+    .split(/\n|,/)
+    .map((url) => url.trim())
+    .filter(Boolean);
+}
+
+function getListingTags(listing = {}) {
+  const raw = listing.tags || '';
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  return String(raw || '')
+    .split(/\n|,|#/)
+    .map((tag) => tag.trim().replace(/\s+/g, ''))
+    .filter(Boolean);
+}
+
+function getListingPrice(listing = {}) {
+  const price = cleanAdValue(listing.price || listing.headline);
+  if (price) return price;
+
+  const deposit = cleanAdValue(listing.deposit);
+  const monthly = cleanAdValue(listing.monthly);
+
+  if (deposit || monthly) {
+    return `보증금 ${deposit || '-'} / 월세 ${monthly || '-'}`;
+  }
+
+  return '가격 확인 필요';
+}
+
+function getAdBaseData(listing = {}) {
+  const item = getPublicAdListing(listing);
+  const title = cleanAdValue(item.title) || '구미 추천 매물';
+  const type = cleanAdValue(item.type) || '매물';
+  const area = cleanAdValue(item.area) || '구미';
+  const location = cleanAdValue(item.location) || area || '구미';
+  const price = getListingPrice(item);
+  const manageFee = cleanAdValue(item.manageFee) || '확인 필요';
+  const summary = cleanAdValue(item.summary) || '실사진 확인 후 빠르게 안내드립니다.';
+  const status = cleanAdValue(item.status) || '입주 조건 확인 필요';
+  const photos = getListingPhotos(item);
+  const tags = [
+    '구미부동산',
+    '구미원룸',
+    area ? `${area}원룸` : '',
+    area ? `${area}부동산` : '',
+    type ? `구미${type}` : '',
+    '구미월세',
+    '칸공인중개사',
+    ...getListingTags(item)
+  ].filter(Boolean);
+
+  return {
+    item,
+    title,
+    type,
+    area,
+    location,
+    price,
+    manageFee,
+    summary,
+    status,
+    photos,
+    photoText: photos.length ? photos.map((url, index) => `${index + 1}. ${url}`).join('\n') : '등록된 사진 URL 없음',
+    tags: [...new Set(tags.map((tag) => tag.replace(/\s+/g, '')))]
+  };
+}
+
+function buildBlogAd(listing = {}) {
+  const data = getAdBaseData(listing);
+  const blogTitle = `${data.area} ${data.type} ${data.price} ${data.title}`.replace(/\s+/g, ' ').trim();
+
+  const body = [
+    blogTitle,
+    '',
+    '안녕하세요. 칸공인중개사사무소입니다.',
+    `${data.area} 생활권에서 확인 가능한 ${data.type} 매물을 안내드립니다.`,
+    '공개 가능한 매물정보만 기준으로 작성했으며, 상담 시 최신 조건을 다시 확인해드립니다.',
+    '',
+    '■ 위치',
+    data.location,
+    '',
+    '■ 조건',
+    `- 가격: ${data.price}`,
+    `- 관리비: ${data.manageFee}`,
+    `- 입주 상태: ${data.status}`,
+    '',
+    '■ 매물 설명',
+    data.summary,
+    '',
+    '■ 추천 대상',
+    '구미에서 실사진 확인 매물을 찾는 분께 추천드립니다.',
+    '',
+    '■ 문의',
+    '칸공인중개사사무소',
+    '010-5323-3883 / 054-474-0367',
+    '',
+    '■ 사진 URL',
+    data.photoText,
+    '',
+    '관련검색어: ' + data.tags.join(' / ')
+  ].join('\n');
+
+  return {
+    title: blogTitle,
+    body,
+    tags: data.tags.map((tag) => `#${tag}`).join(' ')
+  };
+}
+
+function buildDaangnAd(listing = {}) {
+  const data = getAdBaseData(listing);
+  const text = [
+    `🏠 ${data.area} ${data.type}`,
+    `📍 위치: ${data.location}`,
+    `💰 조건: ${data.price}`,
+    `관리비: ${data.manageFee}`,
+    `입주 상태: ${data.status}`,
+    '',
+    data.summary,
+    '',
+    '✅ 실사진 중심 확인 매물',
+    '✅ 문의 주시면 빠르게 상담 연결드립니다.',
+    '',
+    '문의: 010-5323-3883',
+    '칸공인중개사사무소'
+  ].join('\n');
+
+  const csvRows = [
+    ['항목', '내용'],
+    ['광고문구', text],
+    ['사진 URL', data.photoText],
+    ['제목', data.title],
+    ['지역', data.area],
+    ['매물종류', data.type],
+    ['가격', data.price],
+    ['관리비', data.manageFee],
+    ['위치', data.location],
+    ['입주상태', data.status],
+    ['요약', data.summary]
+  ];
+
+  const csv = csvRows
+    .map((row) => row.map((value) => `"${String(value || '').replace(/"/g, '""').replace(/\r?\n/g, ' / ')}"`).join(','))
+    .join('\n');
+
+  return {
+    text,
+    photoText: data.photoText,
+    csv,
+    csvName: `daangn-ad-${data.item.id || Date.now()}.csv`
+  };
+}
+
+function buildInstagramAd(listing = {}) {
+  const data = getAdBaseData(listing);
+
+  return {
+    text: [
+      `🏠 ${data.area} ${data.type} 추천 매물`,
+      '',
+      `📍 ${data.location}`,
+      `💰 ${data.price}`,
+      `관리비: ${data.manageFee}`,
+      '',
+      data.summary,
+      '',
+      '문의 010-5323-3883',
+      '칸공인중개사사무소'
+    ].join('\n'),
+    hashtags: data.tags.map((tag) => `#${tag}`).join(' '),
+    photoText: data.photoText
+  };
+}
+
+function buildFacebookAd(listing = {}) {
+  const data = getAdBaseData(listing);
+
+  return {
+    text: [
+      '구미 매물 안내드립니다.',
+      '',
+      `■ 매물명: ${data.title}`,
+      `■ 지역: ${data.area}`,
+      `■ 종류: ${data.type}`,
+      `■ 위치: ${data.location}`,
+      `■ 조건: ${data.price}`,
+      `■ 관리비: ${data.manageFee}`,
+      `■ 입주 상태: ${data.status}`,
+      '',
+      data.summary,
+      '',
+      '실사진 확인 매물 기준으로 안내드립니다.',
+      '문의: 010-5323-3883',
+      '칸공인중개사사무소'
+    ].join('\n'),
+    photoText: data.photoText
+  };
+}
+
+async function copyAdText(text) {
+  try {
+    await navigator.clipboard.writeText(String(text || ''));
+    return true;
+  } catch {
+    const textarea = document.createElement('textarea');
+    textarea.value = String(text || '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return copied;
+  }
+}
+
+function downloadAdCsv(filename, content) {
+  const blob = new Blob(['\ufeff' + String(content || '')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function AdTextBox({ label, value, rows = 8, onCopy }) {
+  return (
+    <div className="rounded-2xl border bg-white p-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <b className="text-sm text-slate-950">{label}</b>
+        <button onClick={onCopy} className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-200">복사</button>
+      </div>
+      <textarea readOnly rows={rows} value={value || ''} className="w-full resize-y rounded-xl border px-3 py-2 text-sm leading-6 outline-none" />
+    </div>
+  );
+}
+
+function AdvertisingAutoGenerator({ listing }) {
+  const [open, setOpen] = useState(false);
+  const [channel, setChannel] = useState('blog');
+  const [copyStatus, setCopyStatus] = useState('');
+
+  const blog = buildBlogAd(listing);
+  const daangn = buildDaangnAd(listing);
+  const instagram = buildInstagramAd(listing);
+  const facebook = buildFacebookAd(listing);
+
+  const copy = async (text, message) => {
+    const copied = await copyAdText(text);
+    setCopyStatus(copied ? message : '복사 실패');
+  };
+
+  const SectionTitle = ({ eyebrow, title }) => (
+    <div>
+      <p className="text-xs font-black text-blue-600">{eyebrow}</p>
+      <h4 className="text-xl font-black text-slate-950">{title}</h4>
+    </div>
+  );
+
+  const BlogSection = () => (
+    <section className="grid gap-3 rounded-3xl border bg-slate-50 p-4">
+      <SectionTitle eyebrow="NAVER BLOG" title="블로그" />
+      <AdTextBox label="제목" value={blog.title} rows={2} onCopy={() => copy(blog.title, '블로그 제목 복사 완료')} />
+      <AdTextBox label="본문" value={blog.body} rows={18} onCopy={() => copy(blog.body, '블로그 본문 복사 완료')} />
+      <AdTextBox label="태그" value={blog.tags} rows={4} onCopy={() => copy(blog.tags, '블로그 태그 복사 완료')} />
+    </section>
+  );
+
+  const DaangnSection = () => (
+    <section className="grid gap-3 rounded-3xl border bg-orange-50 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle eyebrow="DAANGN" title="당근" />
+        <button onClick={() => downloadAdCsv(daangn.csvName, daangn.csv)} className="rounded-2xl bg-white px-4 py-2 text-sm font-black text-orange-700 shadow">CSV 다운로드</button>
+      </div>
+      <AdTextBox label="광고문구" value={daangn.text} rows={14} onCopy={() => copy(daangn.text, '당근 광고문구 복사 완료')} />
+      <AdTextBox label="사진 URL" value={daangn.photoText} rows={6} onCopy={() => copy(daangn.photoText, '사진 URL 복사 완료')} />
+      <div className="rounded-2xl border bg-white p-4 text-sm leading-6 text-slate-700">
+        <b className="block text-slate-950">기존 당근 등록 도우미</b>
+        <p className="mt-1">광고문구 복사 후 당근 등록 화면에 붙여넣고, 사진 URL 순서대로 사진만 수동 첨부하세요.</p>
+      </div>
+    </section>
+  );
+
+  const InstagramSection = () => (
+    <section className="grid gap-3 rounded-3xl border bg-pink-50 p-4">
+      <SectionTitle eyebrow="INSTAGRAM" title="인스타" />
+      <AdTextBox label="문구" value={instagram.text} rows={12} onCopy={() => copy(instagram.text, '인스타 문구 복사 완료')} />
+      <AdTextBox label="해시태그" value={instagram.hashtags} rows={4} onCopy={() => copy(instagram.hashtags, '해시태그 복사 완료')} />
+      <AdTextBox label="사진 URL" value={instagram.photoText} rows={6} onCopy={() => copy(instagram.photoText, '사진 URL 복사 완료')} />
+    </section>
+  );
+
+  const FacebookSection = () => (
+    <section className="grid gap-3 rounded-3xl border bg-blue-50 p-4">
+      <SectionTitle eyebrow="FACEBOOK" title="페이스북" />
+      <AdTextBox label="문구" value={facebook.text} rows={14} onCopy={() => copy(facebook.text, '페이스북 문구 복사 완료')} />
+      <AdTextBox label="사진 URL" value={facebook.photoText} rows={6} onCopy={() => copy(facebook.photoText, '사진 URL 복사 완료')} />
+    </section>
+  );
+
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="rounded-2xl bg-blue-600 px-4 py-3 text-sm font-black text-white hover:bg-blue-700">광고관리</button>
+      {open && (
+        <div className="fixed inset-0 z-[80] overflow-y-auto bg-black/40 p-4">
+          <div className="mx-auto max-w-5xl rounded-[2rem] bg-white p-5 shadow-2xl">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+              <div>
+                <p className="text-xs font-black text-blue-600">AD AUTO GENERATOR</p>
+                <h3 className="text-2xl font-black text-slate-950">광고 자동생성</h3>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  공개 가능한 매물 정보를 기준으로 블로그·당근·인스타·페이스북 광고문구를 자동 생성합니다. 복사 후 사진만 붙여 발행하세요.
+                </p>
+              </div>
+              <button onClick={() => setOpen(false)} className="rounded-2xl bg-slate-950 px-4 py-2 text-sm font-black text-white">닫기</button>
+            </div>
+
+            <div className="my-4 flex flex-wrap gap-2">
+              {[
+                ['blog', '블로그'],
+                ['daangn', '당근'],
+                ['instagram', '인스타'],
+                ['facebook', '페이스북'],
+                ['all', '전체']
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => {
+                    setChannel(key);
+                    setCopyStatus('');
+                  }}
+                  className={`rounded-2xl px-4 py-2 text-sm font-black ${channel === key ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-4">
+              {channel === 'blog' && <BlogSection />}
+              {channel === 'daangn' && <DaangnSection />}
+              {channel === 'instagram' && <InstagramSection />}
+              {channel === 'facebook' && <FacebookSection />}
+              {channel === 'all' && (
+                <>
+                  <BlogSection />
+                  <DaangnSection />
+                  <InstagramSection />
+                  <FacebookSection />
+                </>
+              )}
+            </div>
+
+            {copyStatus && <p className="mt-4 rounded-2xl bg-yellow-50 px-4 py-3 text-sm font-black text-yellow-800">{copyStatus}</p>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+
 function AdminPanel({ listings, onAdd, onDelete, onClose, storageMode }) {
   const [form, setForm] = useState({
     title: '', headline: '', price: '', deposit: '', monthly: '', manageFee: '관리비 포함', area: '인의동', location: '', summary: '', type: '원룸 월세', status: '즉시입주 협의', photoUrls: '', tags: '실사진\n직접확인\n상담가능', facilities: '주변 편의시설 확인', safety: '보안시설 확인', education: '교육시설 확인',
@@ -393,7 +788,7 @@ function AdminPanel({ listings, onAdd, onDelete, onClose, storageMode }) {
                 <div key={item.id} className="flex items-center gap-3 rounded-3xl border border-slate-200 p-3">
                   <img src={item.photos[0]} alt={item.title} className="h-20 w-24 rounded-2xl object-cover" />
                   <div className="min-w-0 flex-1"><p className="truncate font-black text-slate-950">{item.title}</p><p className="text-sm font-bold text-blue-600">{item.price}</p><p className="truncate text-xs text-slate-500">{item.summary}</p></div>
-                  <button onClick={() => onDelete(item.id)} className="rounded-2xl bg-red-50 p-3 text-red-600 hover:bg-red-100"><Trash2 size={18} /></button>
+                  <AdvertisingAutoGenerator listing={item} /><button onClick={() => onDelete(item.id)} className="rounded-2xl bg-red-50 p-3 text-red-600 hover:bg-red-100"><Trash2 size={18} /></button>
                 </div>
               ))}
             </div>
