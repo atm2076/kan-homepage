@@ -435,7 +435,7 @@ function legacySocialLegal(listing = {}) {
     ['해당 층', p.current_floor || p.floor_info],
     ['총층수', p.total_floors || p.floor_count],
     ['방/욕실', p.room_bath],
-    ['방향', p.direction && p.direction_basis ? p.direction + ' (' + p.direction_basis + ')' : ''],
+    ['방향', p.direction && p.direction_basis ? p.direction + ' (' + p.direction_basis + ')' : /^(남동향|남서향|북동향|북서향|동향|서향|남향|북향)\s*[/,(]?\s*[^\n]+기준\s*\)?$/u.test(String(p.direction || '')) ? p.direction : ''],
     ['총주차대수', p.parking_total || p.total_parking],
     ['입주가능일', p.move_in || p.move_in_date],
     ['사용승인일', p.approval_date],
