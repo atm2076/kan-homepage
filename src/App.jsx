@@ -424,6 +424,30 @@ function getAdBaseData(listing = {}) {
   };
 }
 
+function legacySocialLegal(listing = {}) {
+  const p = getPublicAdListing(listing);
+  const fields = [
+    ['중개대상물 종류', p.main_use || p.legal_property_type],
+    ['거래형태', p.trade_type || p.tradeType],
+    ['소재지', p.address || p.location],
+    ['거래가격', getListingPrice(p)],
+    ['전용면적', p.exclusive_area],
+    ['해당 층', p.current_floor || p.floor_info],
+    ['총층수', p.total_floors || p.floor_count],
+    ['방/욕실', p.room_bath],
+    ['방향', p.direction && p.direction_basis ? p.direction + ' (' + p.direction_basis + ')' : ''],
+    ['총주차대수', p.parking_total || p.total_parking],
+    ['입주가능일', p.move_in || p.move_in_date],
+    ['사용승인일', p.approval_date],
+    ['관리비', p.maintenance_fee || p.manageFee]
+  ];
+  const missing = fields.filter(([,v]) => !String(v ?? '').trim() || /확인\s*필요|미확인|^-$/.test(String(v))).map(([k]) => k);
+  const fee = String(p.maintenance_fee || p.manageFee || '').replace(/,/g,'');
+  const amount = fee.match(/(\d+(?:\.\d+)?)\s*만원/) ? Number(fee.match(/(\d+(?:\.\d+)?)\s*만원/)[1]) : fee.match(/(\d+)\s*원/) ? Number(fee.match(/(\d+)\s*원/)[1])/10000 : Number(fee);
+  if (!Number.isFinite(amount) || amount >= 10) missing.push('관리비 항목별 실제 금액 확인 (운영 홈페이지에서 작성)');
+  return { missing, text: ['중개대상물 표시·광고 사항', ...fields.map(([k,v]) => k + ': ' + (v || '확인 필요')), '중개사무소: 칸공인중개사사무소', '대표공인중개사: 정점식', '등록번호: 제47190-2023-00014', '중개사무소 소재지: 경상북도 구미시 인의동 991-4번지 4층', '연락처: 010-5323-3883 / 054-474-0367'].join('\n') };
+}
+
 function buildBlogAd(listing = {}) {
   const data = getAdBaseData(listing);
   const blogTitle = `${data.area} ${data.type} ${data.price} ${data.title}`.replace(/\s+/g, ' ').trim();
@@ -461,7 +485,7 @@ function buildBlogAd(listing = {}) {
 
   return {
     title: blogTitle,
-    body,
+    body: body + '\n\n' + legacySocialLegal(listing).text,
     tags: data.tags.map((tag) => `#${tag}`).join(' ')
   };
 }
@@ -525,7 +549,7 @@ function buildInstagramAd(listing = {}) {
       '',
       '문의 010-5323-3883',
       '칸공인중개사사무소'
-    ].join('\n'),
+    ].join('\n') + '\n\n' + legacySocialLegal(listing).text,
     hashtags: data.tags.map((tag) => `#${tag}`).join(' '),
     photoText: data.photoText
   };
@@ -551,7 +575,7 @@ function buildFacebookAd(listing = {}) {
       '실사진 확인 매물 기준으로 안내드립니다.',
       '문의: 010-5323-3883',
       '칸공인중개사사무소'
-    ].join('\n'),
+    ].join('\n') + '\n\n' + legacySocialLegal(listing).text,
     photoText: data.photoText
   };
 }
@@ -608,6 +632,10 @@ function AdvertisingAutoGenerator({ listing }) {
   const facebook = buildFacebookAd(listing);
 
   const copy = async (text, message) => {
+    if (['blog','instagram','facebook'].includes(channel)) {
+      const missing = legacySocialLegal(listing).missing;
+      if (missing.length) { setCopyStatus('게시 전 확인: ' + missing.join(', ')); return; }
+    }
     const copied = await copyAdText(text);
     setCopyStatus(copied ? message : '복사 실패');
   };
